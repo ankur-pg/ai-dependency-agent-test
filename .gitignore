@@ -137,3 +137,15 @@ dist
 # Vite logs files
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# AI Dependency Fixer workflow artifacts
+ai-fixes.md
+ai.patch
+ai.patch.raw
+build_prompt.sh
+outdated.json
+outdated.txt
+payload.json
+prompt.txt
+install.log
+tests.log
