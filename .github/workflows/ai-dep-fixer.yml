@@ -16,6 +16,7 @@ permissions:
   issues: write
   actions: read
   id-token: write
+  models: read
 
 jobs:
   handle-dependabot-pr:
@@ -127,7 +128,7 @@ jobs:
           echo "Payload preview:"
           head -n 20 payload.json
           
-          RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "https://models.inference.ai.azure.com/chat/completions" \
+          RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "https://models.github.ai/inference/chat/completions" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
             -d @payload.json)
