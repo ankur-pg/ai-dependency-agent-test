@@ -119,12 +119,21 @@ jobs:
           EOF
           
           echo "Calling GitHub Models API..."
+          echo "Payload preview:"
+          head -n 20 payload.json
+          
           RESPONSE=$(curl -s -X POST "https://models.inference.ai.azure.com/chat/completions" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
             -d @payload.json)
           
-          echo "$RESPONSE" | jq -r '.choices[0].message.content // "No response"' > ai-fixes.md
+          echo "API Response:"
+          echo "$RESPONSE" | jq '.'
+          
+          echo "$RESPONSE" | jq -r '.choices[0].message.content // .error.message // "No response"' > ai-fixes.md
+          
+          echo "AI response content:"
+          cat ai-fixes.md
           
           if grep -q '```diff' ai-fixes.md; then
             sed -n '/```diff/,/```/p' ai-fixes.md | sed '1d;$d' > ai.patch
