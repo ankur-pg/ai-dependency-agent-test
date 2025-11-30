@@ -143,32 +143,25 @@ jobs:
             ERROR_MSG=$(echo "$BODY" | jq -r '.error.message // .error.code')
             echo "❌ API Error: $ERROR_MSG"
             echo "GitHub Models is not accessible. Creating a diagnostic comment instead..."
-            cat > ai-fixes.md << ERREOF
-**GitHub Models API Error**
-
-The AI Dependency Fixer encountered an authentication error when trying to access GitHub Models:
-
-\`\`\`
-$ERROR_MSG
-\`\`\`
-
-**Manual Review Needed:**
-
-Based on the test logs, here's what needs attention:
-- ❌ Tests are failing (exit code 1)
-- 📦 Lodash version 4.17.20 is outdated and has known security vulnerabilities
-- ⚠️ The test script intentionally exits with code 1
-
-**Recommended Actions:**
-1. Update lodash to 4.17.21 or later: \`npm install lodash@latest\`
-2. Fix the failing test in package.json scripts
-3. Run \`npm audit fix\` to address security issues
-
-**To enable AI-powered fixes:**
-- Enable GitHub Models access for this repository
-- Add a PAT token with models scope, or
-- Configure the workflow to use an alternative AI service
-ERREOF
+            echo "**GitHub Models API Error**" > ai-fixes.md
+            echo "" >> ai-fixes.md
+            echo "The AI Dependency Fixer encountered an authentication error when trying to access GitHub Models:" >> ai-fixes.md
+            echo "" >> ai-fixes.md
+            echo '```' >> ai-fixes.md
+            echo "$ERROR_MSG" >> ai-fixes.md
+            echo '```' >> ai-fixes.md
+            echo "" >> ai-fixes.md
+            echo "**Manual Review Needed:**" >> ai-fixes.md
+            echo "" >> ai-fixes.md
+            echo "Based on the test logs, here's what needs attention:" >> ai-fixes.md
+            echo "- ❌ Tests are failing (exit code 1)" >> ai-fixes.md
+            echo "- 📦 Lodash version 4.17.20 is outdated and has known security vulnerabilities" >> ai-fixes.md
+            echo "- ⚠️ The test script intentionally exits with code 1" >> ai-fixes.md
+            echo "" >> ai-fixes.md
+            echo "**Recommended Actions:**" >> ai-fixes.md
+            echo "1. Update lodash to 4.17.21 or later" >> ai-fixes.md
+            echo "2. Fix the failing test in package.json scripts" >> ai-fixes.md
+            echo "3. Run npm audit fix to address security issues" >> ai-fixes.md
           else
             echo "$BODY" | jq -r '.choices[0].message.content // "No response"' > ai-fixes.md
             echo "AI response content:"
