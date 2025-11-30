@@ -17,7 +17,7 @@
   },
   "homepage": "https://github.com/ankur-pg/ai-dependency-agent-test#readme",
   "dependencies": {
-    "body-parser": "^2.2.1",
+    "body-parser": "^2.2.0",
     "cors": "^2.8.5",
     "express": "^4.21.2"
   }
