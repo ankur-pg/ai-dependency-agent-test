@@ -1,9 +1,0 @@
-{
-  "model": "gpt-4o",
-  "messages": [
-    {"role": "system", "content": "You are an expert developer who writes patches to fix dependency issues in Node.js projects. Output a git unified diff if possible."},
-    {"role": "user", "content": "You are an expert JavaScript developer. A Dependabot PR has been opened to update dependencies in a Node/Express repo.\n\nTASKS:\n1) Diagnose why the Dependabot PR might be failing\n2) Propose an exact patch to fix the repository\n3) Provide step-by-step instructions if a patch cannot be created\n\nRespond with:\n- A short diagnosis (2-3 sentences)\n- A diff inside triple-backticks annotated as ```diff ... ```\n- A short explanation of what the patch does\n\nContext follows:\n---PACKAGE_JSON---\n{\"name\":\"ai-dependency-agent-test\",\"version\":\"1.0.0\",\"description\":\"\",\"main\":\"index.js\",\"scripts\":{\"test\":\"node -e \\\"console.log('Running tests...'); process.exit(1);\\\"\"},\"repository\":{\"type\":\"git\",\"url\":\"git+https://github.com/ankur-pg/ai-dependency-agent-test.git\"},\"author\":\"\",\"license\":\"ISC\",\"bugs\":{\"url\":\"https://github.com/ankur-pg/ai-dependency-agent-test/issues\"},\"homepage\":\"https://github.com/ankur-pg/ai-dependency-agent-test#readme\",\"dependencies\":{\"body-parser\":\"^2.2.1\",\"cors\":\"^2.8.5\",\"express\":\"^4.21.2\",\"lodash\":\"4.17.20\"}}\n---OUTDATED---\n---INSTALL_LOG---\n\nadded 88 packages in 2s\n---TESTS_LOG---\n\n> ai-dependency-agent-test@1.0.0 test\n> node -e \"console.log('Running tests...'); process.exit(1);\"\n\nRunning tests...\n"}
-  ],
-  "max_tokens": 2000,
-  "temperature": 0.0
-}
