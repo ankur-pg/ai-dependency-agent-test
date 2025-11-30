@@ -15,7 +15,6 @@ permissions:
   checks: write
   issues: write
   actions: read
-  id-token: write
   models: read
 
 jobs:
@@ -128,7 +127,7 @@ jobs:
           echo "Payload preview:"
           head -n 20 payload.json
           
-          RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" -X POST "https://models.github.ai/inference/chat/completions" \
+          RESPONSE=$(curl -s -w "\nHTTP_CODE:%{http_code}" "https://models.github.ai/inference/chat/completions" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $GITHUB_TOKEN" \
             -d @payload.json)
