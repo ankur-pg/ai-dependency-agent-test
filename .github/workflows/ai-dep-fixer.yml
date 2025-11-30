@@ -1,0 +1,209 @@
+name: AI Dependency Fixer (for Dependabot PRs)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '**/package.json'
+      - '**/package-lock.json'
+      - '**/npm-shrinkwrap.json'
+      - '**/.github/**'
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: write
+  issues: write
+  actions: read
+
+jobs:
+  handle-dependabot-pr:
+    if: ${{ startsWith(github.actor, 'dependabot') || github.actor == 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      WORK_BRANCH: ai/depfix-${{ github.run_id }}
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: 'npm'
+
+      - name: Install dependencies
+        id: install
+        continue-on-error: true
+        run: |
+          echo "Running npm ci (falling back to npm install if needed)..."
+          npm ci --no-audit --no-fund 2>&1 | tee install.log || npm install --no-audit --no-fund 2>&1 | tee -a install.log || true
+          npm outdated --json > outdated.json || echo "{}" > outdated.json
+          jq -r 'to_entries[] | "\(.key) \(.value.current) -> \(.value.latest)"' outdated.json > outdated.txt || echo "" > outdated.txt
+
+      - name: Run tests
+        id: tests
+        continue-on-error: true
+        run: |
+          if [ -f package.json ] && jq -e '.scripts.test' package.json >/dev/null 2>&1; then
+            npm test 2>&1 | tee tests.log || true
+            echo "tests_exit_code=$?" >> $GITHUB_OUTPUT
+          else
+            echo "No test script found" > tests.log
+            echo "tests_exit_code=0" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Determine need for AI step
+        id: decide
+        run: |
+          OUTDATED_COUNT=$(wc -l < outdated.txt 2>/dev/null | tr -d ' ' || echo "0")
+          echo "outdated_count=$OUTDATED_COUNT" >> $GITHUB_OUTPUT
+          echo "Install outcome: ${{ steps.install.outcome }}"
+          echo "Tests exit code: ${{ steps.tests.outputs.tests_exit_code }}"
+          echo "Outdated packages: $OUTDATED_COUNT"
+
+      - name: Create AI prompt script
+        if: ${{ always() && (steps.tests.outputs.tests_exit_code != '0' || steps.install.outcome == 'failure' || steps.decide.outputs.outdated_count != '0') }}
+        run: |
+          cat > build_prompt.sh << 'SCRIPTEOF'
+          #!/bin/bash
+          echo "You are an expert JavaScript developer. A Dependabot PR has been opened to update dependencies in a Node/Express repo."
+          echo ""
+          echo "TASKS:"
+          echo "1) Diagnose why the Dependabot PR might be failing"
+          echo "2) Propose an exact patch to fix the repository"
+          echo "3) Provide step-by-step instructions if a patch cannot be created"
+          echo ""
+          echo "Respond with:"
+          echo "- A short diagnosis (2-3 sentences)"
+          echo "- A diff inside triple-backticks annotated as \`\`\`diff ... \`\`\`"
+          echo "- A short explanation of what the patch does"
+          echo ""
+          echo "Context follows:"
+          echo "---PACKAGE_JSON---"
+          jq -c . package.json 2>/dev/null || echo "{}"
+          echo "---OUTDATED---"
+          head -n 50 outdated.txt 2>/dev/null || echo "none"
+          echo "---INSTALL_LOG---"
+          tail -n 100 install.log 2>/dev/null || echo "none"
+          echo "---TESTS_LOG---"
+          tail -n 100 tests.log 2>/dev/null || echo "none"
+          SCRIPTEOF
+          chmod +x build_prompt.sh
+
+      - name: Call AI Model to propose fixes
+        if: ${{ always() && (steps.tests.outputs.tests_exit_code != '0' || steps.install.outcome == 'failure' || steps.decide.outputs.outdated_count != '0') }}
+        id: call_model
+        run: |
+          ./build_prompt.sh > prompt.txt
+          PROMPT_JSON=$(jq -Rs . < prompt.txt)
+          
+          cat > payload.json << EOF
+          {
+            "model": "gpt-4o",
+            "messages": [
+              {"role": "system", "content": "You are an expert developer who writes patches to fix dependency issues in Node.js projects. Output a git unified diff if possible."},
+              {"role": "user", "content": $PROMPT_JSON}
+            ],
+            "max_tokens": 2000,
+            "temperature": 0.0
+          }
+          EOF
+          
+          echo "Calling GitHub Models API..."
+          RESPONSE=$(curl -s -X POST "https://models.inference.ai.azure.com/chat/completions" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -d @payload.json)
+          
+          echo "$RESPONSE" | jq -r '.choices[0].message.content // "No response"' > ai-fixes.md
+          
+          if grep -q '```diff' ai-fixes.md; then
+            sed -n '/```diff/,/```/p' ai-fixes.md | sed '1d;$d' > ai.patch
+            echo "Patch extracted"
+          fi
+          
+          {
+            echo "ai_response<<EOFMARKER"
+            cat ai-fixes.md
+            echo "EOFMARKER"
+          } >> $GITHUB_OUTPUT
+
+      - name: Apply AI patch
+        id: apply_patch
+        if: ${{ steps.call_model.outputs.ai_response != '' }}
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          
+          if [ ! -f ai.patch ]; then
+            echo "no_patch=true" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          
+          git checkout -b $WORK_BRANCH
+          
+          if git apply --index ai.patch; then
+            git add -A
+            git commit -m "AI: proposed fixes for Dependabot PR #${{ github.event.number }}"
+            git push --set-upstream origin $WORK_BRANCH
+            echo "patched=true" >> $GITHUB_OUTPUT
+          else
+            echo "apply_failed=true" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+      - name: Create PR from AI branch
+        if: ${{ steps.apply_patch.outputs.patched == 'true' }}
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          title: "AI: Fix for Dependabot PR #${{ github.event.number }}"
+          body: |
+            This PR was created by the AI Dependency Fixer to resolve issues in Dependabot PR #${{ github.event.number }}.
+            
+            AI notes:
+            ```
+            ${{ steps.call_model.outputs.ai_response }}
+            ```
+          branch: ${{ env.WORK_BRANCH }}
+          base: ${{ github.event.pull_request.base.ref }}
+          labels: |
+            ai-dep-fix
+            dependencies
+
+      - name: Comment on Dependabot PR
+        if: ${{ steps.call_model.outputs.ai_response != '' }}
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const prNumber = context.payload.pull_request.number;
+            let aiContent = 'Could not read AI output';
+            
+            try {
+              aiContent = fs.readFileSync('ai-fixes.md', 'utf8').split('\n').slice(0, 200).join('\n');
+            } catch (error) {
+              console.error(error);
+            }
+            
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: prNumber,
+              body: `**AI Dependency Fixer diagnosis**\n\n${aiContent}\n\n_Check workflow logs for details._`
+            });
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "Install: ${{ steps.install.outcome }}"
+          echo "Tests: ${{ steps.tests.outcome }}"
+          echo "AI called: ${{ steps.call_model.outcome != 'skipped' }}"
+          echo "Patch applied: ${{ steps.apply_patch.outputs.patched }}"
