@@ -1,0 +1,15 @@
+# Dependabot configuration for npm (Node / Express)
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"                # Location of package.json
+    schedule:
+      interval: "daily"           # change to "weekly" if you prefer
+    open-pull-requests-limit: 10
+    # optionally ignore certain packages:
+    # ignore:
+    #   - dependency-name: "left-pad"
+    #     versions:
+    #       - "<= 1.0.0"
+    # labels:
+    #   - "dependencies"
