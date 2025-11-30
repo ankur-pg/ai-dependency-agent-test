@@ -286,22 +286,17 @@ jobs:
 
       - name: Create PR from AI branch
         if: ${{ steps.apply_patch.outputs.patched == 'true' }}
-        uses: peter-evans/create-pull-request@v6
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          title: "AI: Fix for Dependabot PR #${{ github.event.number }}"
-          body: |
-            This PR was created by the AI Dependency Fixer to resolve issues in Dependabot PR #${{ github.event.number }}.
-            
-            AI notes:
-            ```
-            ${{ steps.call_model.outputs.ai_response }}
-            ```
-          branch: ${{ env.WORK_BRANCH }}
-          base: ${{ github.event.pull_request.base.ref }}
-          labels: |
-            ai-dep-fix
-            dependencies
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "Creating PR from branch $WORK_BRANCH..."
+          gh pr create \
+            --title "AI: Fix for Dependabot PR #${{ github.event.number }}" \
+            --body "This PR was created by the AI Dependency Fixer to resolve issues in Dependabot PR #${{ github.event.number }}." \
+            --base ${{ github.event.pull_request.base.ref }} \
+            --head $WORK_BRANCH \
+            --label "ai-dep-fix" \
+            --label "dependencies" || echo "PR may already exist"
 
       - name: Comment on Dependabot PR
         if: ${{ steps.call_model.outputs.ai_response != '' }}
