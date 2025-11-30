@@ -1,0 +1,23 @@
+name: Test Models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  models: read
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Curl test with GITHUB_TOKEN
+        run: |
+          echo '{"model":"openai/gpt-4.1","messages":[{"role":"user","content":"ping"}]}' > /tmp/p.json
+          curl -s -D - -o /tmp/resp.txt -X POST "https://models.github.ai/inference/chat/completions" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data @/tmp/p.json || true
+          echo "----- BODY -----"
+          sed -n '1,200p' /tmp/resp.txt || true
