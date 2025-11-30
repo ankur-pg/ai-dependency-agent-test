@@ -19,7 +19,8 @@ permissions:
 
 jobs:
   handle-dependabot-pr:
-    if: ${{ startsWith(github.actor, 'dependabot') || github.actor == 'dependabot[bot]' }}
+    # Temporarily disabled for final test - will re-enable
+    # if: ${{ startsWith(github.actor, 'dependabot') || github.actor == 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
