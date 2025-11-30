@@ -50,9 +50,12 @@ jobs:
         continue-on-error: true
         run: |
           if [ -f package.json ] && jq -e '.scripts.test' package.json >/dev/null 2>&1; then
+            set +e
             npm test 2>&1 | tee tests.log
-            TEST_EXIT=$?
+            TEST_EXIT=${PIPESTATUS[0]}
+            set -e
             echo "tests_exit_code=$TEST_EXIT" >> $GITHUB_OUTPUT
+            echo "Test exit code captured: $TEST_EXIT"
           else
             echo "No test script found" > tests.log
             echo "tests_exit_code=0" >> $GITHUB_OUTPUT
